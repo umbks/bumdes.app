@@ -1,0 +1,161 @@
+// BUMDes Financial Management System
+// Schema lengkap untuk manajemen laporan keuangan Badan Usaha Milik Desa
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User dengan role-based access control
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String
+  role      String   @default("ADMIN") // SUPER_ADMIN, ADMIN
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relasi
+  createdJurnals Jurnal[] @relation("JurnalCreator")
+
+  @@map("users")
+}
+
+// Chart of Accounts (COA) sesuai standar Kementerian Desa
+model ChartOfAccount {
+  id          String   @id @default(cuid())
+  kode        String   @unique
+  nama        String
+  kategori    String   // ASET, KEWAJIBAN, EKUITAS, PENDAPATAN, BEBAN
+  subKategori String?  // Untuk sub-kategori lebih spesifik
+  tipe        String   @default("DETAIL") // HEADER, DETAIL
+  level       Int      @default(1) // Level hirarki akun
+  kodeInduk   String?  // Referensi ke akun induk
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relasi
+  saldoAwal   SaldoAwal[]
+  jurnalItems JurnalItem[]
+
+  @@map("chart_of_accounts")
+}
+
+// Saldo Awal per akun dan unit usaha
+model SaldoAwal {
+  id          String   @id @default(cuid())
+  akunId      String
+  unitUsaha   String   @default("INDUK") // INDUK, TERNAK, MOLEN, KATERING, BANK
+  saldo       Float    @default(0)
+  periode     String   // Format: YYYY-MM
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relasi
+  akun        ChartOfAccount @relation(fields: [akunId], references: [id], onDelete: Cascade)
+
+  @@unique([akunId, unitUsaha, periode])
+  @@map("saldo_awal")
+}
+
+// Header Jurnal Transaksi
+model Jurnal {
+  id            String      @id @default(cuid())
+  nomor         String      @unique
+  tanggal       DateTime
+  keterangan    String
+  unitUsaha     String      @default("INDUK") // INDUK, TERNAK, MOLEN, KATERING, BANK
+  totalDebit    Float       @default(0)
+  totalKredit   Float       @default(0)
+  status        String      @default("POSTED") // DRAFT, POSTED
+  createdBy     String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  // Relasi
+  items         JurnalItem[]
+  createdByUser User?       @relation("JurnalCreator", fields: [createdBy], references: [id])
+
+  @@map("jurnal")
+}
+
+// Item Jurnal (untuk multiple debit/kredit)
+model JurnalItem {
+  id          String   @id @default(cuid())
+  jurnalId    String
+  akunId      String
+  debit       Float    @default(0)
+  kredit      Float    @default(0)
+  keterangan  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relasi
+  jurnal      Jurnal         @relation(fields: [jurnalId], references: [id], onDelete: Cascade)
+  akun        ChartOfAccount @relation(fields: [akunId], references: [id])
+
+  @@map("jurnal_items")
+}
+
+// Pengaturan BUMDes
+model PengaturanBUMDes {
+  id              String   @id @default(cuid())
+  namaBUMDes      String
+  namaDesa        String
+  alamat          String?
+  provinsi        String?
+  kabupaten       String?
+  kecamatan       String?
+  desa            String?
+  telepon         String?
+  email           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relasi
+  pengurus        Pengurus[]
+  legalitas       Legalitas[]
+
+  @@map("pengaturan_bumdes")
+}
+
+// Data Pengurus BUMDes
+model Pengurus {
+  id              String   @id @default(cuid())
+  bumdesId        String
+  jabatan         String   // DIREKTUR, BENDAHARA, SEKRETARIS, DLL
+  nama            String
+  nip             String?
+  periodeMulai    String?  // Format: YYYY-MM
+  periodeSelesai  String?  // Format: YYYY-MM
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relasi
+  bumdes          PengaturanBUMDes @relation(fields: [bumdesId], references: [id], onDelete: Cascade)
+
+  @@map("pengurus")
+}
+
+// Data Legalitas BUMDes
+model Legalitas {
+  id              String   @id @default(cuid())
+  bumdesId        String
+  jenis           String   // NPWP, REGISTRASI, SIUP, DLL
+  nomor           String
+  tanggalTerbit   String?
+  tanggalBerlaku  String?
+  fileUrl         String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relasi
+  bumdes          PengaturanBUMDes @relation(fields: [bumdesId], references: [id], onDelete: Cascade)
+
+  @@map("legalitas")
+}
